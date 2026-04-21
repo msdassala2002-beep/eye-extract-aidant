@@ -1,0 +1,15 @@
+{
+  "name": "EYE EXTRACT - Aidant",
+  "short_name": "EyeExtract",
+  "start_url": "/dashboard_aidon.html",
+  "display": "standalone",
+  "theme_color": "#d4a373",
+  "background_color": "#f5f5f0",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/3135/3135715.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

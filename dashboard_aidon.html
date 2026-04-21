@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Aidant - EYE EXTRACT</title>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/3135/3135715.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; padding: 20px; }
+        
+        .header { background: linear-gradient(135deg, #d4a373, #faedcd); color: #3e2723; padding: 20px; border-radius: 15px; margin-bottom: 20px; }
+        
+        .login-container { background: white; border-radius: 15px; padding: 30px; max-width: 400px; margin: 50px auto; text-align: center; box-shadow: 0 5px 20px rgba(0,0,0,0.1); }
+        
+        .messages-container { background: white; border-radius: 15px; padding: 20px; margin-top: 20px; }
+        
+        .message { background: #f8f9fa; border-left: 4px solid #d4a373; padding: 15px; margin-bottom: 15px; border-radius: 8px; transition: all 0.3s; }
+        .message.urgent { border-left-color: #dc3545; background: #fff5f5; }
+        .message.en_cours { background: #e3f2fd; border-left-color: #2196f3; }
+        .message.faite { background: #e8f5e9; border-left-color: #4caf50; opacity: 0.8; }
+        
+        .badge { display: inline-block; padding: 4px 12px; border-radius: 20px; font-size: 11px; color: white; margin: 2px; }
+        .badge-normal { background: #28a745; }
+        .badge-urgent { background: #dc3545; }
+        .badge-en_attente { background: #ff9800; }
+        .badge-en_cours { background: #2196f3; }
+        .badge-faite { background: #4caf50; }
+        
+        .btn-lu { background: #d4a373; color: #3e2723; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; margin-top: 10px; }
+        .btn-lu:hover { background: #c49a6c; }
+        
+        .notification { position: fixed; top: 20px; right: 20px; background: #28a745; color: white; padding: 15px; border-radius: 10px; animation: slideIn 0.5s ease; z-index: 1000; }
+        @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        
+        input { padding: 12px; margin: 10px; width: 90%; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; }
+        button { background: #d4a373; color: #3e2723; border: none; padding: 12px 30px; border-radius: 8px; cursor: pointer; font-size: 16px; font-weight: bold; }
+        .error { color: red; margin: 10px; }
+        
+        .patient-info { background: #faedcd; padding: 15px; border-radius: 15px; margin-bottom: 20px; }
+        .logout-btn { background: #dc3545; color: white; margin-top: 10px; padding: 8px 20px; font-size: 14px; border: none; border-radius: 5px; cursor: pointer; }
+        
+        .stats-container { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 15px; margin-top: 15px; }
+        .stat-card { background: white; border-radius: 10px; padding: 10px; text-align: center; }
+        .stat-card .number { font-size: 24px; font-weight: bold; }
+        .stat-card .label { font-size: 11px; color: #666; }
+        
+        .filter-bar { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; align-items: center; }
+        .filter-bar select, .filter-bar input { padding: 8px 12px; width: auto; margin: 0; }
+        .refresh-btn { background: #d4a373; color: #3e2723; padding: 8px 15px; }
+        
+        .intervention-timeline { display: flex; gap: 5px; margin-top: 10px; font-size: 11px; color: #666; align-items: center; flex-wrap: wrap; }
+        .timeline-step { display: inline-flex; align-items: center; gap: 3px; }
+        .timeline-step.completed { color: #4caf50; }
+        .timeline-step.active { color: #2196f3; font-weight: bold; }
+        .timeline-step.pending { color: #999; }
+        
+        .separator { color: #ccc; margin: 0 5px; }
+    </style>
+</head>
+<body>
+    <!-- PAGE DE CONNEXION -->
+    <div id="loginPage" class="login-container">
+        <h2>👨‍👩‍👧 Espace Aidant</h2>
+        <p>Connectez-vous avec le code patient</p>
+        <input type="text" id="codePatient" placeholder="Code patient (ex: JEANDUP45)" autocomplete="off">
+        <div id="loginError" class="error"></div>
+        <button onclick="seConnecter()">🔐 Se connecter</button>
+        <p style="margin-top: 20px; font-size: 12px; color: #999;">
+            Entrez le code patient qui vous a été donné
+        </p>
+    </div>
+    
+    <!-- DASHBOARD -->
+    <div id="dashboardPage" style="display:none;">
+        <div class="header">
+            <h1>👨‍👩‍👧 EYE EXTRACT - Espace Aidant</h1>
+            <p>Suivi des messages et des interventions de l'infirmier</p>
+        </div>
+        
+        <div id="patientInfo" class="patient-info">
+            <h3>👤 Patient: <span id="patientName"></span></h3>
+            <p>📅 Âge: <span id="patientAge"></span> ans | 🔑 Code: <span id="patientCode"></span></p>
+            
+            <div class="stats-container">
+                <div class="stat-card" style="border-top: 3px solid #2196f3;">
+                    <div class="number" id="totalMessages">0</div>
+                    <div class="label">Total messages</div>
+                </div>
+                <div class="stat-card" style="border-top: 3px solid #dc3545;">
+                    <div class="number" id="urgentCount">0</div>
+                    <div class="label">Urgences</div>
+                </div>
+                <div class="stat-card" style="border-top: 3px solid #ff9800;">
+                    <div class="number" id="enAttenteCount">0</div>
+                    <div class="label">En attente</div>
+                </div>
+                <div class="stat-card" style="border-top: 3px solid #2196f3;">
+                    <div class="number" id="enCoursCount">0</div>
+                    <div class="label">En cours</div>
+                </div>
+                <div class="stat-card" style="border-top: 3px solid #4caf50;">
+                    <div class="number" id="faiteCount">0</div>
+                    <div class="label">Traités</div>
+                </div>
+            </div>
+            
+            <button class="logout-btn" onclick="deconnecter()">🔓 Se déconnecter</button>
+        </div>
+        
+        <div class="filter-bar">
+            <select id="statutFilter" onchange="filtrerMessages()">
+                <option value="all">Tous les statuts</option>
+                <option value="en_attente">En attente</option>
+                <option value="en_cours">En cours</option>
+                <option value="faite">Traités</option>
+            </select>
+            <select id="prioriteFilter" onchange="filtrerMessages()">
+                <option value="all">Toutes priorités</option>
+                <option value="normal">Normal</option>
+                <option value="urgent">Urgent</option>
+            </select>
+            <input type="date" id="dateFilter" onchange="filtrerMessages()">
+            <button class="refresh-btn" onclick="rafraichir()">🔄 Rafraîchir</button>
+        </div>
+        
+        <div class="messages-container">
+            <h3>📨 Messages et suivi des interventions</h3>
+            <div id="messagesList">
+                <p style="text-align:center; color:#999;">Chargement...</p>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyABjR86gOgkPsbwMrLxuJhko6PKuG9eK5k",
+            authDomain: "handicap-communication.firebaseapp.com",
+            databaseURL: "https://handicap-communication-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "handicap-communication",
+            storageBucket: "handicap-communication.firebasestorage.app",
+            messagingSenderId: "436380982212",
+            appId: "1:436380982212:web:8e12b9f058ce880ff0e291"
+        };
+        
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+        
+        let currentPatientId = null;
+        let allMessages = [];
+        
+        function seConnecter() {
+            const code = document.getElementById('codePatient').value.trim().toUpperCase();
+            const errorDiv = document.getElementById('loginError');
+            
+            if (!code) {
+                errorDiv.textContent = "❌ Veuillez entrer le code patient";
+                return;
+            }
+            
+            errorDiv.textContent = "";
+            
+            database.ref('patients').orderByChild('code_patient_simple').equalTo(code).once('value', function(snapshot) {
+                const patients = snapshot.val();
+                
+                if (patients) {
+                    for (const [id, patient] of Object.entries(patients)) {
+                        currentPatientId = id;
+                        
+                        document.getElementById('patientName').textContent = `${patient.prenom} ${patient.nom}`;
+                        document.getElementById('patientAge').textContent = patient.age;
+                        document.getElementById('patientCode').textContent = code;
+                        
+                        document.getElementById('loginPage').style.display = 'none';
+                        document.getElementById('dashboardPage').style.display = 'block';
+                        
+                        chargerMessages();
+                        
+                        // Écouter les changements en temps réel
+                        database.ref(`patients/${id}/messages`).on('value', function() {
+                            chargerMessages();
+                            afficherNotification("📨 Mise à jour des messages");
+                        });
+                        return;
+                    }
+                }
+                errorDiv.textContent = "❌ Code patient invalide";
+            });
+        }
+        
+        function chargerMessages() {
+            database.ref(`patients/${currentPatientId}/messages`).once('value', function(snapshot) {
+                const messages = snapshot.val() || {};
+                allMessages = [];
+                let total = 0;
+                let urgents = 0;
+                let enAttente = 0;
+                let enCours = 0;
+                let faite = 0;
+                
+                for (const [id, msg] of Object.entries(messages)) {
+                    total++;
+                    if (msg.priorite === 'urgent') urgents++;
+                    
+                    const statut = msg.statut_infirmier || 'en_attente';
+                    if (statut === 'en_attente') enAttente++;
+                    else if (statut === 'en_cours') enCours++;
+                    else if (statut === 'faite') faite++;
+                    
+                    allMessages.push({
+                        id: id,
+                        contenu: msg.contenu,
+                        priorite: msg.priorite,
+                        date: msg.date,
+                        statut: statut,
+                        lu_aidant: msg.lu_aidant || false
+                    });
+                }
+                
+                document.getElementById('totalMessages').textContent = total;
+                document.getElementById('urgentCount').textContent = urgents;
+                document.getElementById('enAttenteCount').textContent = enAttente;
+                document.getElementById('enCoursCount').textContent = enCours;
+                document.getElementById('faiteCount').textContent = faite;
+                
+                allMessages.sort((a,b) => new Date(b.date) - new Date(a.date));
+                filtrerMessages();
+            });
+        }
+        
+        function filtrerMessages() {
+            const statutFilter = document.getElementById('statutFilter').value;
+            const prioriteFilter = document.getElementById('prioriteFilter').value;
+            const dateFilter = document.getElementById('dateFilter').value;
+            
+            let filtered = [...allMessages];
+            
+            if (statutFilter !== 'all') {
+                filtered = filtered.filter(m => m.statut === statutFilter);
+            }
+            if (prioriteFilter !== 'all') {
+                filtered = filtered.filter(m => m.priorite === prioriteFilter);
+            }
+            if (dateFilter) {
+                filtered = filtered.filter(m => m.date.startsWith(dateFilter));
+            }
+            
+            afficherMessages(filtered);
+        }
+        
+        function getStatutText(statut) {
+            if (statut === 'en_attente') return { text: 'En attente de prise en charge', class: 'en_attente', icon: '⏳' };
+            if (statut === 'en_cours') return { text: 'Prise en charge en cours', class: 'en_cours', icon: '🔵' };
+            if (statut === 'faite') return { text: 'Intervention terminée', class: 'faite', icon: '✅' };
+            return { text: 'En attente', class: 'en_attente', icon: '⏳' };
+        }
+        
+        function afficherMessages(messages) {
+            const container = document.getElementById('messagesList');
+            
+            if (messages.length === 0) {
+                container.innerHTML = '<p style="text-align:center; color:#999;">📭 Aucun message pour cette sélection</p>';
+                return;
+            }
+            
+            let html = '';
+            for (const msg of messages) {
+                const date = new Date(msg.date).toLocaleString('fr-FR');
+                const classe = msg.priorite === 'urgent' ? 'urgent' : '';
+                const statutInfo = getStatutText(msg.statut);
+                const messageClasse = msg.statut === 'en_cours' ? 'en_cours' : (msg.statut === 'faite' ? 'faite' : '');
+                
+                // Timeline visuelle pour le suivi
+                let timelineHtml = '';
+                if (msg.statut === 'en_attente') {
+                    timelineHtml = `
+                        <div class="intervention-timeline">
+                            <span class="timeline-step active">⏳ En attente</span>
+                            <span class="separator">→</span>
+                            <span class="timeline-step pending">🔵 En cours</span>
+                            <span class="separator">→</span>
+                            <span class="timeline-step pending">✅ Terminé</span>
+                        </div>
+                    `;
+                } else if (msg.statut === 'en_cours') {
+                    timelineHtml = `
+                        <div class="intervention-timeline">
+                            <span class="timeline-step completed">⏳ En attente ✓</span>
+                            <span class="separator">→</span>
+                            <span class="timeline-step active">🔵 En cours</span>
+                            <span class="separator">→</span>
+                            <span class="timeline-step pending">✅ Terminé</span>
+                        </div>
+                    `;
+                } else if (msg.statut === 'faite') {
+                    timelineHtml = `
+                        <div class="intervention-timeline">
+                            <span class="timeline-step completed">⏳ En attente ✓</span>
+                            <span class="separator">→</span>
+                            <span class="timeline-step completed">🔵 En cours ✓</span>
+                            <span class="separator">→</span>
+                            <span class="timeline-step completed">✅ Terminé ✓</span>
+                        </div>
+                    `;
+                }
+                
+                html += `
+                    <div class="message ${classe} ${messageClasse}" id="msg-${msg.id}">
+                        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; margin-bottom:10px;">
+                            <span>📅 ${date}</span>
+                            <div>
+                                <span class="badge badge-${msg.priorite}">${msg.priorite}</span>
+                                <span class="badge badge-${statutInfo.class}">${statutInfo.icon} ${statutInfo.text}</span>
+                            </div>
+                        </div>
+                        <div style="margin:10px 0; font-size:16px;">💬 ${msg.contenu}</div>
+                        ${timelineHtml}
+                        <div style="margin-top:10px;">
+                            ${!msg.lu_aidant ? 
+                                `<button class="btn-lu" onclick="marquerLu('${msg.id}')">✓ Marquer comme lu</button>` : 
+                                '<span style="color:green;">✓ Lu par l\'aidant</span>'}
+                        </div>
+                    </div>
+                `;
+            }
+            container.innerHTML = html;
+        }
+        
+        function marquerLu(messageId) {
+            database.ref(`patients/${currentPatientId}/messages/${messageId}/lu_aidant`).set(true);
+            afficherNotification("✅ Message marqué comme lu");
+            setTimeout(() => chargerMessages(), 500);
+        }
+        
+        function rafraichir() {
+            chargerMessages();
+            afficherNotification("🔄 Données actualisées");
+        }
+        
+        function deconnecter() {
+            if (currentPatientId) {
+                database.ref(`patients/${currentPatientId}/messages`).off();
+            }
+            currentPatientId = null;
+            allMessages = [];
+            document.getElementById('dashboardPage').style.display = 'none';
+            document.getElementById('loginPage').style.display = 'block';
+            document.getElementById('codePatient').value = '';
+            document.getElementById('messagesList').innerHTML = '<p style="text-align:center;">Chargement...</p>';
+        }
+        
+        function afficherNotification(message) {
+            const notification = document.createElement('div');
+            notification.className = 'notification';
+            notification.textContent = message;
+            document.body.appendChild(notification);
+            setTimeout(() => notification.remove(), 3000);
+        }
+    </script>
+</body>
+</html>
